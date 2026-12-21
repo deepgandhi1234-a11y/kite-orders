@@ -49,6 +49,8 @@ function basket(o){
 }
 const out=document.getElementById('out');
 try{
+  const q=new URLSearchParams(location.search);
+  if(!location.hash && (q.has('status')||q.has('request_token'))){ document.getElementById('go').style.display='none'; document.querySelector('.note').style.display='none'; out.innerHTML='<div style="background:#e7f6ec;color:#0a7a3e;padding:14px;border-radius:8px">Back from Kite. Check the Orders tab in Kite to confirm what was placed.</div>'; throw {done:1}; }
   const j=decode(location.hash);
   if(!j.k||!Array.isArray(j.o)||!j.o.length) throw new Error('No orders in this link.');
   const b=basket(j.o);
@@ -63,7 +65,7 @@ try{
   document.getElementById('data').value=JSON.stringify(b);
   const go=document.getElementById('go'); go.disabled=false;
   go.onclick=()=>{go.disabled=true; go.textContent='Opening Kite…'; document.getElementById('basket').submit();};
-}catch(e){ out.innerHTML='<div class="err">'+(e.message||'Could not read this link.')+'</div>'; }
+}catch(e){ if(!e.done) out.innerHTML='<div class="err">'+(e.message||'Could not read this link.')+'</div>'; }
 </script>
 </body>
 </html>
