@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Today's orders</title>
+<style>
+  body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;margin:0;padding:20px;background:#f7f7f5;color:#1a1a1a}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:#666;font-size:13px;margin-bottom:16px}
+  table{width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden;font-size:15px}
+  th,td{padding:10px 8px;text-align:left;border-bottom:1px solid #eee}
+  th{font-size:12px;color:#666;font-weight:600;text-transform:uppercase}
+  .buy{color:#0a7a3e;font-weight:700}.sell{color:#b42318;font-weight:700}
+  td.n{text-align:right;font-variant-numeric:tabular-nums}
+  button{margin-top:18px;width:100%;padding:16px;font-size:17px;font-weight:600;border:0;border-radius:8px;background:#387ed1;color:#fff}
+  button:disabled{background:#aaa}
+  .note{font-size:12px;color:#666;margin-top:14px;line-height:1.5}
+  .err{background:#fde8e8;color:#b42318;padding:12px;border-radius:8px}
+</style>
+</head>
+<body>
+<h1>Today's orders</h1>
+<div class="sub" id="sub"></div>
+<div id="out"></div>
+<button id="go" disabled>Review and place in Kite</button>
+<div class="note">
+  Kite opens with these orders filled in. Nothing is placed until you log in and confirm each order in Kite.
+  All orders are NSE delivery (CNC) limit orders. If one doesn't fill by 3:29 pm, raise the limit or cancel it in Kite.
+</div>
+<form method="post" id="basket" action="https://kite.zerodha.com/connect/basket">
+  <input type="hidden" name="api_key" id="api_key">
+  <input type="hidden" name="data" id="data">
+</form>
+<script>
+// Orders travel in the link's #fragment, which browsers never send to the server,
+// so this page holds no trading data itself.
+// Fragment = base64url(JSON): {"k":"<publisher api key>","d":"<label>","o":[{"s":"PANORAMA","t":"BUY","q":147,"p":68.3}]}
+function decode(h){
+  h=h.replace(/^#/,'').replace(/-/g,'+').replace(/_/g,'/');
+  while(h.length%4) h+='=';
+  return JSON.parse(decodeURIComponent(escape(atob(h))));
+}
+function basket(o){
+  return o.map(x=>({variety:'regular',exchange:'NSE',tradingsymbol:String(x.s).toUpperCase(),
+    transaction_type:x.t==='SELL'?'SELL':'BUY',order_type:'LIMIT',product:'CNC',
+    quantity:Math.floor(Number(x.q)),price:Number(x.p),validity:'DAY'}));
+}
+const out=document.getElementById('out');
+try{
+  const j=decode(location.hash);
+  if(!j.k||!Array.isArray(j.o)||!j.o.length) throw new Error('No orders in this link.');
+  const b=basket(j.o);
+  if(b.some(x=>!(x.quantity>0)||!(x.price>0)||!/^[A-Z0-9&-]+$/.test(x.tradingsymbol))) throw new Error('An order in this link is invalid.');
+  document.getElementById('sub').textContent=(j.d||'')+' · '+b.length+' order'+(b.length>1?'s':'');
+  let total=0;
+  out.innerHTML='<table><tr><th>Side</th><th>Stock</th><th class="n">Qty</th><th class="n">Limit ₹</th><th class="n">Value ₹</th></tr>'+
+    b.map(x=>{const v=x.quantity*x.price; total+=x.transaction_type==='BUY'?v:-v;
+      return `<tr><td class="${x.transaction_type.toLowerCase()}">${x.transaction_type}</td><td>${x.tradingsymbol}</td><td class="n">${x.quantity}</td><td class="n">${x.price.toFixed(2)}</td><td class="n">${Math.round(v).toLocaleString('en-IN')}</td></tr>`}).join('')+
+    `</table><div class="sub" style="margin-top:8px">${total>=0?'Net cash needed':'Net cash freed'}: ₹${Math.abs(Math.round(total)).toLocaleString('en-IN')}</div>`;
+  document.getElementById('api_key').value=j.k;
+  document.getElementById('data').value=JSON.stringify(b);
+  const go=document.getElementById('go'); go.disabled=false;
+  go.onclick=()=>{go.disabled=true; go.textContent='Opening Kite…'; document.getElementById('basket').submit();};
+}catch(e){ out.innerHTML='<div class="err">'+(e.message||'Could not read this link.')+'</div>'; }
+</script>
+</body>
+</html>
